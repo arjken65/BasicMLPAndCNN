@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{hyperref}
+\captionsetup{labelfont=bf, skip=6pt}
+\hypersetup{hidelinks, pdftitle={MLP and CNN on MNIST and CIFAR}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+
+\title{MLP and CNN on MNIST and CIFAR}
+\author{arjken65}
+\date{December 31, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Overview}
+This project trains two multilayer perceptrons (MLPs), written in plain NumPy, on the
+MNIST handwritten digits, and one convolutional neural network (CNN), written in PyTorch,
+on the CIFAR-10 color images. Table~\ref{tab:summary} gives the accuracy of the models
+currently saved in the project.
+
+\begin{table}[H]
+\centering
+\caption{Accuracy of the saved models (\%).}
+\label{tab:summary}
+\begin{tabular}{llrrrr}
+\toprule
+Model & Dataset & Parameters & Training & Validation & \textbf{Test} \\
+\midrule
+MLP         & MNIST    &  22{,}270 & 89.53 & ---   & \textbf{89.76} \\
+Revised MLP & MNIST    & 109{,}386 & 96.42 & 96.06 & \textbf{96.04} \\
+CNN         & CIFAR-10 & 156{,}186 & 83.94 & 78.40 & \textbf{77.71} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+MNIST and CIFAR-10 accuracies are not directly comparable: CIFAR-10 is a much harder task.
+Random guessing gives about 10\% on either dataset.
+
+\section{Data}
+Test images were not used for training.
+
+\begin{table}[H]
+\centering
+\caption{Number of images in each split.}
+\begin{tabular}{llrrr}
+\toprule
+Model & Image size & Training & Validation & Test \\
+\midrule
+MLP         & $28 \times 28$, grayscale & 60{,}000 & ---      & 10{,}000 \\
+Revised MLP & $28 \times 28$, grayscale & 50{,}000 & 10{,}000 & 10{,}000 \\
+CNN         & $32 \times 32$, color     & 45{,}000 &  5{,}000 & 10{,}000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{MLP on MNIST}
+The first network (\file{mlp.py}) has layers $784 \to 28 \to 10$, with ReLU on the hidden
+layer and softmax on the output. It is trained with plain stochastic gradient descent (SGD).
+
+\begin{table}[H]
+\centering
+\caption{MLP results (\%). The current settings are marked with $\star$.}
+\begin{tabular}{rrrrr}
+\toprule
+Epochs & Batch size & Learning rate & Training & Test \\
+\midrule
+20 &  64 & 0.10 & 98.06 & \textbf{96.75} \\
+$\star$ 5 & 128 & 0.01 & 89.53 & 89.76 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The current settings make fewer and smaller updates, so the network is undertrained:
+its training accuracy is as low as its test accuracy.
+
+\section{Revised MLP on MNIST}
+The second network (\file{revised_mlp.py}) has layers $784 \to 128 \to 64 \to 10$, with
+sigmoid hidden layers, a softmax output and Xavier initialization. It uses SGD with momentum
+0.95, weight decay 0.0001 and dropout 0.15 (training only). Training stops after 10 epochs
+without a better validation accuracy, or after 100 epochs, and the best epoch is kept.
+
+\begin{table}[H]
+\centering
+\caption{Revised MLP results (\%), ordered by validation accuracy. The current settings are
+marked with $\star$. A dash means the value was not measured.}
+\label{tab:revised}
+\begin{tabular}{rrrrrr}
+\toprule
+Batch size & Halve rate every & Learning rate & Training & Validation & Test \\
+\midrule
+ 64 & never     & 0.005 & ---   & \textbf{97.46} & ---   \\
+$\star$ 32 & 8 epochs & 0.005 & 96.42 & 96.06 & 96.04 \\
+256 & never     & 0.005 & 95.79 & 95.55 & 95.49 \\
+ 64 & 10 epochs & 0.005 & ---   & 94.83 & ---   \\
+256 & 8 epochs  & 0.020 & 94.47 & 94.04 & 94.39 \\
+ 64 & 8 epochs  & 0.005 & 94.47 & 94.03 & 94.37 \\
+256 & 8 epochs  & 0.005 & 90.34 & 89.96 & 90.55 \\
+ 64 & 2 epochs  & 0.005 & 90.37 & 89.95 & 90.58 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two effects explain most of Table~\ref{tab:revised}. Halving the learning rate quickly stops
+the network from learning before it has converged. A larger batch gives fewer updates per
+epoch, so the same schedule, counted in epochs, also ends learning sooner. Multiplying both
+the batch size and the learning rate by four gave almost the same accuracy.
+
+\section{CNN on CIFAR-10}
+The CNN (\file{cifar_cnn.py}) has three blocks, each with a $3 \times 3$ convolution, batch
+normalization, ReLU and $2 \times 2$ max pooling, followed by one hidden dense layer and 10
+outputs. Both versions use SGD with momentum 0.9, a batch size of 128, a starting learning
+rate of 0.05 with a cosine schedule, weight decay 0.0005 and random horizontal flips.
+
+\begin{table}[H]
+\centering
+\caption{CNN settings and results.}
+\begin{tabular}{lrr}
+\toprule
+ & Larger CNN & Current CNN ($\star$) \\
+\midrule
+Convolution filters   & 32, 64, 128 & 16, 32, 64 \\
+Hidden dense neurons  & 256         & 128 \\
+Parameters            & 620{,}586   & 156{,}186 \\
+Dense dropout         & 0.3         & 0 \\
+Random shifts         & up to 4 pixels & off \\
+Maximum epochs        & 20          & 8 \\
+\midrule
+Training accuracy (\%)      & 86.97 & 83.94 \\
+Validation accuracy (\%)    & 83.70 & 78.40 \\
+\textbf{Test accuracy (\%)} & \textbf{83.23} & \textbf{77.71} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gap between training and test accuracy is 3.74 percentage points for the larger CNN and
+6.23 for the current one. The current version overfits more despite being smaller, which is
+consistent with having dropout and random shifts turned off. Several settings changed at once,
+so these runs do not show how much each one contributed.
+
+\section{Notes}
+\begin{itemize}
+  \item Each result comes from a single run with a fixed random seed, so differences of a few
+        tenths of a point may not be meaningful.
+  \item The MLP has no validation set. Choosing its settings by test accuracy would make that
+        test accuracy an optimistic estimate.
+\end{itemize}
+
+\end{document}
